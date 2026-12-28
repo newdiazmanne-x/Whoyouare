@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sky | NTYDO Verify</title>
+<style>
+body{font:17px system-ui;background:#0c1729;color:#edfaff;max-width:460px;margin:10vh auto;padding:24px}
+h1{font-size:32px;margin-bottom:6px} p{color:#b7cddd} button,input{box-sizing:border-box;width:100%;padding:14px;margin:6px 0;border:1px solid #507b9c;border-radius:10px;font:inherit}button{background:#147bc9;color:white;cursor:pointer}input{background:#15283d;color:white}#result{min-height:42px;white-space:pre-wrap}details{margin-top:16px}
+</style>
+<h1>☁ Sky</h1><p>NTYDO | Private device verification</p>
+<button id="verify">Verify with passkey</button>
+<details><summary>Enroll another device</summary><label for="code">One-time code displayed on your lab terminal</label>
+<input id="code" type="password" autocomplete="off"><button id="enroll">Enroll passkey</button></details>
+<p id="result" role="status" aria-live="polite"></p>
+<p>Fingerprint, Face ID or PIN stays with your authenticator. This pilot does not unlock your computer or connect Sky automatically.</p>
+<script>
+const $=id=>document.getElementById(id);
+function bytes(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));}
+function b64(b){return btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j;}
+function options(o){o.challenge=bytes(o.challenge);if(o.user)o.user.id=bytes(o.user.id);for(const k of ['excludeCredentials','allowCredentials'])if(o[k])o[k]=o[k].map(x=>({...x,id:bytes(x.id)}));return o;}
+function serialize(c){let r={clientDataJSON:b64(c.response.clientDataJSON)};for(const k of ['attestationObject','authenticatorData','signature','userHandle'])if(c.response[k]!=null)r[k]=b64(c.response[k]);if(c.response.getTransports)r.transports=c.response.getTransports();return {id:c.id,rawId:b64(c.rawId),type:c.type,response:r,clientExtensionResults:c.getClientExtensionResults()};}
+async function run(kind){$('verify').disabled=$('enroll').disabled=true;$('result').textContent='Waiting for your device…';let code=$('code').value;
+try{if(!window.PublicKeyCredential||!navigator.credentials)throw Error('Passkeys are not available in this browser. Try a current supported browser or another device.');
+let b=await post('/begin',{kind,code});let o={publicKey:options(b.options)};let c=await (kind==='enroll'?navigator.credentials.create(o):navigator.credentials.get(o));if(!c)throw Error('Cancelled.');
+let v=await post('/finish',{kind,attempt:b.attempt,credential:serialize(c),code});
+if(kind==='verify')v=await post('/status',{session:v.session});
+$('result').textContent='✓ '+v.message;
+}catch(e){$('result').textContent=e.message;}finally{$('code').value='';$('verify').disabled=$('enroll').disabled=false;}}
+$('verify').onclick=()=>run('verify');$('enroll').onclick=()=>run('enroll');
+</script></html>
